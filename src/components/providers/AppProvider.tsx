@@ -6,8 +6,10 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import type { User as SupabaseUser } from "@supabase/supabase-js";
 import type {
   AIRequestPayload,
   AIStage,
@@ -28,6 +30,20 @@ import { createInitialState } from "@/data/seed";
 import { loadAppState, resetAppState, saveAppState } from "@/lib/storage";
 import { createId, getInitials, todayISO } from "@/lib/utils";
 import { APP_CONFIG } from "@/config/app";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import {
+  fetchWorkspaceFromSupabase,
+  syncBrainToSupabase,
+  syncEnquiriesToSupabase,
+  syncExpensesToSupabase,
+  syncInvoicesToSupabase,
+  syncLeadsToSupabase,
+  syncStudioToSupabase,
+  syncWorkspaceToSupabase,
+} from "@/lib/supabase/sync";
+
+export type CloudSyncStatus = "local" | "hydrating" | "saving" | "synced" | "error";
 
 export interface ToastItem {
   id: string;
@@ -63,6 +79,19 @@ interface AppContextValue {
   setCommandOpen: (open: boolean) => void;
   quickAIOpen: boolean;
   setQuickAIOpen: (open: boolean) => void;
+  // Auth & Cloud Persistence (Supabase + Local fallback)
+  supabaseConfigured: boolean;
+  authUser: SupabaseUser | null;
+  isGuestMode: boolean;
+  authModalOpen: boolean;
+  setAuthModalOpen: (open: boolean) => void;
+  cloudSyncStatus: CloudSyncStatus;
+  lastSyncedAt: string | null;
+  hasCloudWorkspace: boolean;
+  continueAsGuest: () => void;
+  signOut: () => Promise<void>;
+  syncLocalToAccount: () => Promise<void>;
+  hydrateFromCloud: () => Promise<void>;
   toasts: ToastItem[];
   pushToast: (toast: Omit<ToastItem, "id">) => void;
   dismissToast: (id: string) => void;
@@ -150,11 +179,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     checked: false,
   });
 
+  // Supabase Auth & Sync state
+  const supabaseConfigured = isSupabaseConfigured();
+  const [authUser, setAuthUser] = useState<SupabaseUser | null>(null);
+  const [isGuestMode, setIsGuestMode] = useState(true);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<CloudSyncStatus>("local");
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [hasCloudWorkspace, setHasCloudWorkspace] = useState(false);
+
+  const cloudReadyRef = useRef(false);
+  const hydratingCloudRef = useRef(false);
+  const lastSnapshotsRef = useRef<{
+    brain: string;
+    enquiries: string;
+    pipelineLeads: string;
+    invoices: string;
+    expenses: string;
+    studioHistory: string;
+  } | null>(null);
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
   useEffect(() => {
     const loaded = loadAppState();
     setState(loaded);
     setSelectedEnquiryId(loaded.enquiries[0]?.id ?? null);
     setHydrated(true);
+
+    try {
+      const guestFlag = window.localStorage.getItem(APP_CONFIG.guestModeStorageKey);
+      const onLoginRoute = window.location.pathname.startsWith("/login");
+      if (guestFlag === "1") {
+        setIsGuestMode(true);
+      } else if (!onLoginRoute) {
+        // Show non-blocking auth gate once for new visitors (with one-click Guest Mode)
+        setAuthModalOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
   }, []);
 
   useEffect(() => {
@@ -173,6 +237,246 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 3600);
   }, []);
+
+  const recordSnapshots = useCallback((s: AppState) => {
+    lastSnapshotsRef.current = {
+      brain: JSON.stringify(s.brain),
+      enquiries: JSON.stringify(s.enquiries),
+      pipelineLeads: JSON.stringify(s.pipelineLeads),
+      invoices: JSON.stringify(s.invoices),
+      expenses: JSON.stringify(s.expenses),
+      studioHistory: JSON.stringify(s.studioHistory),
+    };
+  }, []);
+
+  const runCloudHydration = useCallback(
+    async (user: SupabaseUser, notify = false) => {
+      const supabase = getSupabaseBrowserClient();
+      if (!supabase) return;
+
+      hydratingCloudRef.current = true;
+      setCloudSyncStatus("hydrating");
+      try {
+        const cloudData = await fetchWorkspaceFromSupabase(supabase, user.id);
+        if (cloudData) {
+          setHasCloudWorkspace(true);
+          setState((prev) => {
+            const next: AppState = {
+              ...prev,
+              brain: cloudData.brain,
+              enquiries: cloudData.enquiries,
+              pipelineLeads: cloudData.pipelineLeads,
+              invoices: cloudData.invoices,
+              expenses: cloudData.expenses,
+              studioHistory: cloudData.studioHistory,
+            };
+            recordSnapshots(next);
+            return next;
+          });
+          setSelectedEnquiryId(cloudData.enquiries[0]?.id ?? null);
+          setCloudSyncStatus("synced");
+          setLastSyncedAt(new Date().toISOString());
+          cloudReadyRef.current = true;
+          if (notify) {
+            pushToast({
+              title: "Cloud workspace loaded",
+              description: `Synced for ${user.email}`,
+              tone: "success",
+            });
+          }
+        } else {
+          // Fresh account — keep local data visible so user can click Sync local data to account
+          setHasCloudWorkspace(false);
+          recordSnapshots(stateRef.current);
+          cloudReadyRef.current = false;
+          setCloudSyncStatus("local");
+          if (notify) {
+            pushToast({
+              title: "Signed in to new cloud account",
+              description: "Click 'Sync local data to account' to upload your workspace.",
+              tone: "default",
+            });
+          }
+        }
+      } catch (err) {
+        console.warn("[DeskPulse Cloud] Hydration error:", err);
+        setCloudSyncStatus("error");
+        cloudReadyRef.current = false;
+        if (notify) {
+          pushToast({
+            title: "Cloud load failed — using local fallback",
+            description: err instanceof Error ? err.message : "Check Supabase migration/RLS.",
+            tone: "warning",
+          });
+        }
+      } finally {
+        hydratingCloudRef.current = false;
+      }
+    },
+    [pushToast, recordSnapshots]
+  );
+
+  // Listen for Supabase Auth session changes
+  useEffect(() => {
+    if (!hydrated || !supabaseConfigured) return;
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    let mounted = true;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (!mounted) return;
+      if (data.user) {
+        setAuthUser(data.user);
+        setIsGuestMode(false);
+        setAuthModalOpen(false);
+        void runCloudHydration(data.user, false);
+      }
+    });
+
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+      const user = session?.user ?? null;
+      setAuthUser(user);
+      if (user) {
+        setIsGuestMode(false);
+        setAuthModalOpen(false);
+        if (event === "SIGNED_IN") {
+          void runCloudHydration(user, true);
+        }
+      } else {
+        cloudReadyRef.current = false;
+        setHasCloudWorkspace(false);
+        setCloudSyncStatus("local");
+        setLastSyncedAt(null);
+      }
+    });
+
+    return () => {
+      mounted = false;
+      sub.subscription.unsubscribe();
+    };
+  }, [hydrated, supabaseConfigured, runCloudHydration]);
+
+  // Debounced Supabase persistence whenever mutations happen while signed in
+  useEffect(() => {
+    if (!hydrated || !authUser || !cloudReadyRef.current || hydratingCloudRef.current) {
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    const timer = window.setTimeout(async () => {
+      const prevSnap = lastSnapshotsRef.current;
+      const nextSnap = {
+        brain: JSON.stringify(state.brain),
+        enquiries: JSON.stringify(state.enquiries),
+        pipelineLeads: JSON.stringify(state.pipelineLeads),
+        invoices: JSON.stringify(state.invoices),
+        expenses: JSON.stringify(state.expenses),
+        studioHistory: JSON.stringify(state.studioHistory),
+      };
+
+      const tasks: Promise<void>[] = [];
+      if (!prevSnap || prevSnap.brain !== nextSnap.brain) {
+        tasks.push(syncBrainToSupabase(supabase, authUser.id, state.brain));
+      }
+      if (!prevSnap || prevSnap.enquiries !== nextSnap.enquiries) {
+        tasks.push(syncEnquiriesToSupabase(supabase, authUser.id, state.enquiries));
+      }
+      if (!prevSnap || prevSnap.pipelineLeads !== nextSnap.pipelineLeads) {
+        tasks.push(syncLeadsToSupabase(supabase, authUser.id, state.pipelineLeads));
+      }
+      if (!prevSnap || prevSnap.invoices !== nextSnap.invoices) {
+        tasks.push(syncInvoicesToSupabase(supabase, authUser.id, state.invoices));
+      }
+      if (!prevSnap || prevSnap.expenses !== nextSnap.expenses) {
+        tasks.push(syncExpensesToSupabase(supabase, authUser.id, state.expenses));
+      }
+      if (!prevSnap || prevSnap.studioHistory !== nextSnap.studioHistory) {
+        tasks.push(syncStudioToSupabase(supabase, authUser.id, state.studioHistory));
+      }
+
+      if (tasks.length === 0) return;
+
+      setCloudSyncStatus("saving");
+      try {
+        await Promise.all(tasks);
+        lastSnapshotsRef.current = nextSnap;
+        setHasCloudWorkspace(true);
+        setCloudSyncStatus("synced");
+        setLastSyncedAt(new Date().toISOString());
+      } catch (err) {
+        console.warn("[DeskPulse Cloud] Debounced sync error:", err);
+        setCloudSyncStatus("error");
+      }
+    }, 900);
+
+    return () => window.clearTimeout(timer);
+  }, [state, hydrated, authUser]);
+
+  const continueAsGuest = useCallback(() => {
+    setIsGuestMode(true);
+    setAuthModalOpen(false);
+    try {
+      window.localStorage.setItem(APP_CONFIG.guestModeStorageKey, "1");
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const signOut = useCallback(async () => {
+    const supabase = getSupabaseBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    cloudReadyRef.current = false;
+    setAuthUser(null);
+    setIsGuestMode(true);
+    setHasCloudWorkspace(false);
+    setCloudSyncStatus("local");
+    setLastSyncedAt(null);
+    pushToast({
+      title: "Signed out",
+      description: "Switched back to local browser fallback.",
+      tone: "default",
+    });
+  }, [pushToast]);
+
+  const syncLocalToAccount = useCallback(async () => {
+    if (!authUser) {
+      setAuthModalOpen(true);
+      return;
+    }
+    const supabase = getSupabaseBrowserClient();
+    if (!supabase) return;
+
+    setCloudSyncStatus("saving");
+    try {
+      await syncWorkspaceToSupabase(supabase, authUser.id, stateRef.current);
+      recordSnapshots(stateRef.current);
+      cloudReadyRef.current = true;
+      setHasCloudWorkspace(true);
+      setCloudSyncStatus("synced");
+      setLastSyncedAt(new Date().toISOString());
+      pushToast({
+        title: "Local data synced to cloud account",
+        description: "All Brain settings, threads, leads, bills, invoices & studio items saved.",
+        tone: "success",
+      });
+    } catch (err) {
+      setCloudSyncStatus("error");
+      pushToast({
+        title: "Sync failed",
+        description: err instanceof Error ? err.message : "Verify 001_init.sql migration ran.",
+        tone: "error",
+      });
+    }
+  }, [authUser, pushToast, recordSnapshots]);
+
+  const hydrateFromCloud = useCallback(async () => {
+    if (!authUser) return;
+    await runCloudHydration(authUser, true);
+  }, [authUser, runCloudHydration]);
 
   const refreshAIStatus = useCallback(async (): Promise<AIStatusInfo> => {
     try {
@@ -962,6 +1266,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCommandOpen,
         quickAIOpen,
         setQuickAIOpen,
+        supabaseConfigured,
+        authUser,
+        isGuestMode,
+        authModalOpen,
+        setAuthModalOpen,
+        cloudSyncStatus,
+        lastSyncedAt,
+        hasCloudWorkspace,
+        continueAsGuest,
+        signOut,
+        syncLocalToAccount,
+        hydrateFromCloud,
         toasts,
         pushToast,
         dismissToast,

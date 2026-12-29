@@ -19,6 +19,11 @@ import {
   PanelLeft,
   Menu,
   X,
+  Cloud,
+  CloudUpload,
+  LogIn,
+  LogOut,
+  RefreshCw,
 } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
 import { useApp } from "@/components/providers/AppProvider";
@@ -55,6 +60,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     aiStatus,
     setCommandOpen,
     setQuickAIOpen,
+    authUser,
+    setAuthModalOpen,
+    cloudSyncStatus,
+    syncLocalToAccount,
+    signOut,
     state,
   } = useApp();
   const { theme, toggleTheme } = useTheme();
@@ -204,36 +214,91 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      {/* Bottom Business Card */}
-      <div className="border-t border-zinc-200/80 p-2.5 dark:border-white/[0.06]">
+      {/* Bottom Account & Cloud Sync Card */}
+      <div className="space-y-2 border-t border-zinc-200/80 p-2.5 dark:border-white/[0.06]">
         {collapsed && !isMobile ? (
           <button
-            onClick={() => setActiveModule("brain")}
-            className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500/20 to-emerald-500/20 font-mono text-xs font-bold text-indigo-600 dark:text-indigo-300"
-            title={state.brain.businessName}
+            onClick={() => (authUser ? void syncLocalToAccount() : setAuthModalOpen(true))}
+            className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl border border-zinc-200/80 bg-zinc-50 text-zinc-600 transition-colors hover:border-indigo-500/40 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-300"
+            title={authUser ? `${authUser.email} — Synced` : "Sign In / Cloud Sync"}
           >
-            {state.brain.businessName.slice(0, 2).toUpperCase()}
+            {cloudSyncStatus === "saving" || cloudSyncStatus === "hydrating" ? (
+              <RefreshCw className="h-4 w-4 animate-spin text-indigo-500" />
+            ) : authUser ? (
+              <Cloud className="h-4 w-4 text-emerald-500" />
+            ) : (
+              <LogIn className="h-4 w-4 text-indigo-500" />
+            )}
           </button>
         ) : (
-          <button
-            onClick={() => {
-              setActiveModule("brain");
-              if (isMobile) setMobileOpen(false);
-            }}
-            className="flex w-full items-center gap-2.5 rounded-xl border border-zinc-200/70 bg-zinc-50/80 p-2.5 text-left transition-colors hover:border-indigo-500/35 dark:border-white/[0.06] dark:bg-white/[0.03] dark:hover:bg-white/[0.05]"
-          >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500/25 to-emerald-500/25 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-200">
-              {state.brain.businessName.slice(0, 2).toUpperCase()}
+          <div className="rounded-xl border border-zinc-200/70 bg-zinc-50/80 p-2.5 dark:border-white/[0.06] dark:bg-white/[0.03]">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500/25 to-emerald-500/25 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-200">
+                {authUser
+                  ? (authUser.email?.[0] ?? "U").toUpperCase()
+                  : state.brain.businessName.slice(0, 2).toUpperCase()}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
+                  {authUser ? authUser.email : state.brain.businessName}
+                </p>
+                <p className="flex items-center gap-1 truncate text-[10px] text-zinc-500 dark:text-zinc-400">
+                  <span
+                    className={cn(
+                      "inline-block h-1.5 w-1.5 shrink-0 rounded-full",
+                      cloudSyncStatus === "synced"
+                        ? "bg-emerald-500"
+                        : cloudSyncStatus === "saving" || cloudSyncStatus === "hydrating"
+                        ? "animate-pulse bg-indigo-500"
+                        : cloudSyncStatus === "error"
+                        ? "bg-rose-500"
+                        : "bg-amber-500"
+                    )}
+                  />
+                  {authUser
+                    ? cloudSyncStatus === "saving"
+                      ? "Saving to cloud..."
+                      : cloudSyncStatus === "hydrating"
+                      ? "Loading cloud..."
+                      : cloudSyncStatus === "synced"
+                      ? "Cloud synced"
+                      : cloudSyncStatus === "error"
+                      ? "Offline fallback"
+                      : "Ready to sync"
+                    : "Guest · Local Mode"}
+                </p>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
-                {state.brain.businessName}
-              </p>
-              <p className="truncate text-[10px] text-zinc-500 dark:text-zinc-400">
-                {state.brain.services.length} services · {state.brain.faqs.length} FAQs
-              </p>
+
+            <div className="mt-2 flex items-center gap-1.5">
+              {authUser ? (
+                <>
+                  <button
+                    onClick={() => void syncLocalToAccount()}
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-lg bg-indigo-500/12 px-2 py-1 text-[10.5px] font-medium text-indigo-600 transition-colors hover:bg-indigo-500/20 dark:text-indigo-300"
+                  >
+                    <CloudUpload className="h-3 w-3" />
+                    Sync Local
+                  </button>
+                  <button
+                    onClick={() => void signOut()}
+                    title="Sign out"
+                    className="inline-flex items-center justify-center rounded-lg border border-zinc-200 px-2 py-1 text-[10.5px] text-zinc-500 hover:text-rose-500 dark:border-white/10 dark:text-zinc-400"
+                  >
+                    <LogOut className="h-3 w-3" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  onClick={() => setAuthModalOpen(true)}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-zinc-800 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+                >
+                  <LogIn className="h-3 w-3" />
+                  Sign In / Cloud Sync
+                </button>
+              )}
             </div>
-          </button>
+          </div>
         )}
       </div>
     </div>

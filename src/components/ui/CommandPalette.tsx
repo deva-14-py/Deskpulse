@@ -18,6 +18,9 @@ import {
   Moon,
   ArrowRight,
   RotateCcw,
+  CloudUpload,
+  LogIn,
+  LogOut,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { useTheme } from "@/components/providers/ThemeProvider";
@@ -42,6 +45,10 @@ export function CommandPalette() {
     triggerSimulatedEnquiry,
     resetAllData,
     setSelectedEnquiryId,
+    authUser,
+    setAuthModalOpen,
+    syncLocalToAccount,
+    signOut,
     state,
   } = useApp();
   const { theme, toggleTheme } = useTheme();
@@ -110,6 +117,39 @@ export function CommandPalette() {
         },
       },
       {
+        id: "act-cloud",
+        label: authUser ? "Sync Local Data to Cloud Account" : "Sign In / Cloud Sync",
+        group: "Account & Cloud",
+        hint: authUser ? "Supabase" : "Auth",
+        icon: authUser ? (
+          <CloudUpload className="h-4 w-4 text-emerald-400" />
+        ) : (
+          <LogIn className="h-4 w-4 text-indigo-400" />
+        ),
+        run: () => {
+          setCommandOpen(false);
+          if (authUser) {
+            void syncLocalToAccount();
+          } else {
+            setAuthModalOpen(true);
+          }
+        },
+      },
+      ...(authUser
+        ? [
+            {
+              id: "act-signout",
+              label: "Sign Out to Guest / Local Mode",
+              group: "Account & Cloud",
+              icon: <LogOut className="h-4 w-4 text-rose-400" />,
+              run: () => {
+                setCommandOpen(false);
+                void signOut();
+              },
+            },
+          ]
+        : []),
+      {
         id: "act-reset",
         label: "Reset Demo Workspace Data",
         group: "Quick Actions",
@@ -132,7 +172,7 @@ export function CommandPalette() {
         },
       })),
     ];
-  }, [resetAllData, setActiveModule, setCommandOpen, setQuickAIOpen, setSelectedEnquiryId, state.enquiries, theme, toggleTheme, triggerSimulatedEnquiry]);
+  }, [authUser, resetAllData, setActiveModule, setAuthModalOpen, setCommandOpen, setQuickAIOpen, setSelectedEnquiryId, signOut, state.enquiries, syncLocalToAccount, theme, toggleTheme, triggerSimulatedEnquiry]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

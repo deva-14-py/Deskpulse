@@ -18,6 +18,10 @@ import {
   Clock,
   HelpCircle,
   Tag,
+  Cloud,
+  CloudUpload,
+  LogIn,
+  LogOut,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { APP_CONFIG, CURRENCY_OPTIONS, type CurrencyCode } from "@/config/app";
@@ -31,6 +35,14 @@ export function BrainModule() {
     updateBrain,
     aiStatus,
     refreshAIStatus,
+    supabaseConfigured,
+    authUser,
+    cloudSyncStatus,
+    lastSyncedAt,
+    setAuthModalOpen,
+    syncLocalToAccount,
+    hydrateFromCloud,
+    signOut,
     resetAllData,
     importStateJson,
     pushToast,
@@ -646,6 +658,74 @@ export function BrainModule() {
                 />
               </div>
             ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Cloud Account & Supabase Persistence */}
+      <div className="bento-card p-5">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-indigo-500/30 bg-indigo-500/10 text-indigo-500">
+              <Cloud className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="text-sm font-semibold text-zinc-900 dark:text-white">
+                Cloud Account &amp; Supabase Sync
+              </h2>
+              <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
+                {authUser ? (
+                  <>
+                    Signed in as <span className="font-medium text-zinc-900 dark:text-zinc-100">{authUser.email}</span> · Status:{" "}
+                    <span className="font-mono capitalize">{cloudSyncStatus}</span>
+                    {lastSyncedAt
+                      ? ` (${new Date(lastSyncedAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })})`
+                      : ""}
+                  </>
+                ) : supabaseConfigured ? (
+                  "Running in Guest / Local Mode (localStorage fallback). Sign in to sync across devices."
+                ) : (
+                  "Running in Local Mode. Add NEXT_PUBLIC_SUPABASE_URL & NEXT_PUBLIC_SUPABASE_ANON_KEY to .env.local to enable cloud sync."
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {authUser ? (
+              <>
+                <button
+                  onClick={() => void syncLocalToAccount()}
+                  disabled={cloudSyncStatus === "saving"}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-60"
+                >
+                  <CloudUpload className="h-3.5 w-3.5" />
+                  Sync local data to account
+                </button>
+                <button
+                  onClick={() => void hydrateFromCloud()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50 dark:border-white/10 dark:bg-white/[0.04] dark:text-zinc-200"
+                >
+                  <RefreshCw className={cn("h-3.5 w-3.5", cloudSyncStatus === "hydrating" && "animate-spin")} />
+                  Pull Cloud
+                </button>
+                <button
+                  onClick={() => void signOut()}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/10 px-3 py-2 text-xs font-medium text-rose-600 hover:bg-rose-500/20 dark:text-rose-300"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setAuthModalOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-zinc-900 px-4 py-2 text-xs font-medium text-white hover:bg-zinc-800 dark:bg-indigo-500 dark:hover:bg-indigo-400"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                Sign In / Create Account
+              </button>
+            )}
           </div>
         </div>
       </div>

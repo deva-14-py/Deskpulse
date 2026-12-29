@@ -38,6 +38,7 @@ export const APP_CONFIG = {
   /** LocalStorage key namespace (versioned for safe migrations) */
   storageKey: "deskpulse_state_v1",
   themeStorageKey: "deskpulse_theme_v1",
+  guestModeStorageKey: "deskpulse_guest_mode_v1",
 
   /** Default currency symbol/code for fresh workspaces */
   defaultCurrency: "INR" as const,

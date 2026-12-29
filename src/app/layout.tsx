@@ -5,6 +5,7 @@ import { ThemeProvider } from "@/components/providers/ThemeProvider";
 import { AppProvider } from "@/components/providers/AppProvider";
 import { CommandPalette } from "@/components/ui/CommandPalette";
 import { QuickAIBar } from "@/components/ui/QuickAIBar";
+import { AuthModal } from "@/components/ui/AuthModal";
 import { ToastViewport } from "@/components/ui/Toast";
 import "./globals.css";
 
@@ -42,6 +43,7 @@ export default function RootLayout({
             {children}
             <CommandPalette />
             <QuickAIBar />
+            <AuthModal />
             <ToastViewport />
           </AppProvider>
         </ThemeProvider>
