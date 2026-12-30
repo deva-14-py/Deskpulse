@@ -45,6 +45,8 @@ export function BrainModule() {
     signOut,
     resetAllData,
     importStateJson,
+    startDemoTour,
+    demoTourActive,
     pushToast,
   } = useApp();
 
@@ -149,6 +151,28 @@ export function BrainModule() {
           </button>
         </div>
       </div>
+
+      {/* Empty Workspace Helper */}
+      {!brain.businessName && brain.services.length === 0 && (
+        <div className="bento-card flex flex-col items-start justify-between gap-3 p-4 sm:flex-row sm:items-center">
+          <div>
+            <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+              Start building your real Business Brain
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              Fill in your business name, timings, services, and FAQs below — or load a preset / preview Aura Glow Studio in Demo Tour.
+            </p>
+          </div>
+          {!demoTourActive && (
+            <button
+              onClick={startDemoTour}
+              className="shrink-0 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-900 dark:bg-purple-600 dark:hover:bg-purple-500"
+            >
+              Try Demo Tour
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Industry Preset Switcher */}
       <div className="bento-card flex flex-wrap items-center justify-between gap-3 p-4">

@@ -651,9 +651,11 @@ export function InvoiceModule() {
                     </span>
                     <div>
                       <h2 className="text-lg font-bold tracking-tight text-zinc-900">
-                        {state.brain.businessName}
+                        {state.brain.businessName || "Your Business Name"}
                       </h2>
-                      <p className="text-xs text-zinc-500">{state.brain.category}</p>
+                      <p className="text-xs text-zinc-500">
+                        {state.brain.category || "Add details in Business Brain"}
+                      </p>
                     </div>
                   </div>
                   <div className="mt-4 space-y-0.5 text-xs text-zinc-500">

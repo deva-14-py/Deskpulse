@@ -954,6 +954,92 @@ export function createInitialExpenses(): ExpenseRecord[] {
   ];
 }
 
+export const EMPTY_BRAIN: BusinessBrain = {
+  businessName: "",
+  category: "",
+  tagline: "",
+  ownerName: "",
+  phone: "",
+  email: "",
+  address: "",
+  website: "",
+  currency: "INR",
+  taxRate: 18,
+  taxLabel: "GST",
+  brandTone: "",
+  bookingPolicy: "",
+  paymentInstructions: "",
+  timings: [
+    { day: "Mon", open: "", close: "", closed: false },
+    { day: "Tue", open: "", close: "", closed: false },
+    { day: "Wed", open: "", close: "", closed: false },
+    { day: "Thu", open: "", close: "", closed: false },
+    { day: "Fri", open: "", close: "", closed: false },
+    { day: "Sat", open: "", close: "", closed: false },
+    { day: "Sun", open: "", close: "", closed: true },
+  ],
+  services: [],
+  faqs: [],
+  autopilot: {
+    autoSendReplies: false,
+    strictKnowledgeBaseOnly: true,
+    showConfidenceScores: true,
+    followUpThresholdHours: 16,
+  },
+  connections: {
+    whatsapp: {
+      connected: false,
+      statusLabel: "Not Connected",
+      identifier: "",
+      webhookUrl: "https://your-domain.com/api/webhooks/whatsapp",
+    },
+    gmail: {
+      connected: false,
+      statusLabel: "Not Connected",
+      identifier: "",
+      webhookUrl: "https://your-domain.com/api/webhooks/gmail",
+    },
+    googleBusiness: {
+      connected: false,
+      statusLabel: "Ready to Connect",
+      identifier: "",
+      webhookUrl: "https://your-domain.com/api/webhooks/google-reviews",
+    },
+  },
+};
+
+export function buildEmptyChartSeries(): OverviewMetricsPoint[] {
+  return Array.from({ length: 30 }, (_, idx) => {
+    const d = new Date();
+    d.setDate(d.getDate() - (29 - idx));
+    return {
+      date: d.toISOString().split("T")[0],
+      label: d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
+      enquiries: 0,
+      autoResolved: 0,
+      whatsapp: 0,
+      email: 0,
+    };
+  });
+}
+
+export function createEmptyState(): AppState {
+  return {
+    brain: structuredClone(EMPTY_BRAIN),
+    enquiries: [],
+    pipelineLeads: [],
+    invoices: [],
+    expenses: [],
+    studioHistory: [],
+    chartSeries: buildEmptyChartSeries(),
+    statsAdjustment: {
+      enquiriesHandled: 0,
+      minutesSaved: 0,
+      avgResponseSeconds: 0,
+    },
+  };
+}
+
 export function createInitialState(): AppState {
   return {
     brain: structuredClone(DEFAULT_BRAIN),

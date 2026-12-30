@@ -83,6 +83,8 @@ export function PipelineModule() {
     setSelectedEnquiryId,
     setActiveModule,
     setQuickAIOpen,
+    startDemoTour,
+    demoTourActive,
     pushToast,
   } = useApp();
 
@@ -283,6 +285,28 @@ export function PipelineModule() {
           );
         })}
       </div>
+
+      {/* Empty Workspace Callout */}
+      {state.pipelineLeads.length === 0 && (
+        <div className="bento-card flex flex-col items-center justify-between gap-3 p-4 sm:flex-row">
+          <div>
+            <p className="text-xs font-semibold text-zinc-900 dark:text-white">
+              Your pipeline is empty and ready for real deals
+            </p>
+            <p className="mt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+              Click <strong>Add Lead</strong>, speak a note with <strong>Ctrl+J</strong>, or launch the read-only Demo Tour.
+            </p>
+          </div>
+          {!demoTourActive && (
+            <button
+              onClick={startDemoTour}
+              className="shrink-0 rounded-xl bg-emerald-800 px-3.5 py-2 text-xs font-medium text-white hover:bg-emerald-900 dark:bg-purple-600 dark:hover:bg-purple-500"
+            >
+              Try Demo Tour
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Kanban Board (horizontal scroll on narrower viewports) */}
       <div className="-mx-1 flex gap-3.5 overflow-x-auto px-1 pb-4">

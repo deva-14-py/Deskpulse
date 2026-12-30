@@ -21,6 +21,7 @@ import {
   CloudUpload,
   LogIn,
   LogOut,
+  Compass,
 } from "lucide-react";
 import { useApp } from "@/components/providers/AppProvider";
 import { useTheme } from "@/components/providers/ThemeProvider";
@@ -49,6 +50,9 @@ export function CommandPalette() {
     setAuthModalOpen,
     syncLocalToAccount,
     signOut,
+    demoTourActive,
+    startDemoTour,
+    exitDemoTour,
     state,
   } = useApp();
   const { theme, toggleTheme } = useTheme();
@@ -82,6 +86,21 @@ export function CommandPalette() {
       { id: "nav-expenses", label: "Expenses & Bill Photo Scanner", group: "Navigate", hint: "Bills", icon: <ReceiptText className="h-4 w-4" />, run: go("expenses") },
       { id: "nav-studio", label: "Review & Marketing Studio", group: "Navigate", hint: "G S", icon: <Sparkles className="h-4 w-4" />, run: go("studio") },
       { id: "nav-brain", label: "Business Brain (Settings)", group: "Navigate", hint: "G B", icon: <Settings className="h-4 w-4" />, run: go("brain") },
+      {
+        id: "act-tour",
+        label: demoTourActive ? "Exit Demo Tour Mode" : "Try Interactive Demo Tour",
+        group: "Quick Actions",
+        hint: "Guided",
+        icon: <Compass className="h-4 w-4 text-purple-400" />,
+        run: () => {
+          setCommandOpen(false);
+          if (demoTourActive) {
+            exitDemoTour(false);
+          } else {
+            startDemoTour();
+          }
+        },
+      },
       {
         id: "act-quick-ai",
         label: "Open Quick AI Voice / Text Bar",
@@ -172,7 +191,7 @@ export function CommandPalette() {
         },
       })),
     ];
-  }, [authUser, resetAllData, setActiveModule, setAuthModalOpen, setCommandOpen, setQuickAIOpen, setSelectedEnquiryId, signOut, state.enquiries, syncLocalToAccount, theme, toggleTheme, triggerSimulatedEnquiry]);
+  }, [authUser, demoTourActive, exitDemoTour, resetAllData, setActiveModule, setAuthModalOpen, setCommandOpen, setQuickAIOpen, setSelectedEnquiryId, signOut, startDemoTour, state.enquiries, syncLocalToAccount, theme, toggleTheme, triggerSimulatedEnquiry]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

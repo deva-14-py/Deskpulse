@@ -98,7 +98,18 @@ function escapeCsvCell(val: string | number): string {
 }
 
 export function ExpensesModule() {
-  const { state, stats, callAI, addExpense, updateExpense, deleteExpense, pushToast } = useApp();
+  const {
+    state,
+    stats,
+    callAI,
+    addExpense,
+    updateExpense,
+    deleteExpense,
+    demoTourActive,
+    isGuestMode,
+    startDemoTour,
+    pushToast,
+  } = useApp();
   const { theme } = useTheme();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -137,17 +148,19 @@ export function ExpensesModule() {
       return { key, label, revenue: 0, expenses: 0 };
     });
 
-    // Seed baseline historical months so chart immediately tells a clear story
-    const baseline = [
-      { revenue: 72000, expenses: 46500 },
-      { revenue: 88500, expenses: 51200 },
-      { revenue: 96400, expenses: 54800 },
-      { revenue: 0, expenses: 0 },
-    ];
-    months.forEach((m, idx) => {
-      m.revenue = baseline[idx].revenue;
-      m.expenses = baseline[idx].expenses;
-    });
+    // Show baseline historical months only during Guest / Demo Tour mode so brand-new cloud accounts see honest zeros
+    if (demoTourActive || (isGuestMode && state.expenses.length > 0)) {
+      const baseline = [
+        { revenue: 72000, expenses: 46500 },
+        { revenue: 88500, expenses: 51200 },
+        { revenue: 96400, expenses: 54800 },
+        { revenue: 0, expenses: 0 },
+      ];
+      months.forEach((m, idx) => {
+        m.revenue = baseline[idx].revenue;
+        m.expenses = baseline[idx].expenses;
+      });
+    }
 
     // Current month pulls live won/paid Revenue & live Expenses
     const currentMonth = months[3];
@@ -160,7 +173,7 @@ export function ExpensesModule() {
     currentMonth.revenue += stats.wonRevenue;
 
     return months;
-  }, [state.expenses, stats.wonRevenue]);
+  }, [state.expenses, stats.wonRevenue, demoTourActive, isGuestMode]);
 
   const processFile = async (file: File) => {
     setUploadError(null);
@@ -619,7 +632,22 @@ export function ExpensesModule() {
               {filteredExpenses.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-xs text-zinc-500">
-                    No expenses recorded for this filter.
+                    <p className="font-medium text-zinc-700 dark:text-zinc-300">
+                      {state.expenses.length === 0
+                        ? "No expenses recorded yet"
+                        : "No expenses match this filter."}
+                    </p>
+                    <p className="mt-1 text-[11px] text-zinc-400">
+                      Upload a bill photo above, click Manual Entry, or preview sample expenses in Demo Tour.
+                    </p>
+                    {state.expenses.length === 0 && !demoTourActive && (
+                      <button
+                        onClick={startDemoTour}
+                        className="mt-3 rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-900 dark:bg-purple-600 dark:hover:bg-purple-500"
+                      >
+                        Try Demo Tour
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (

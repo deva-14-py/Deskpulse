@@ -24,8 +24,11 @@ import {
   LogIn,
   LogOut,
   RefreshCw,
+  Compass,
+  MousePointerClick,
 } from "lucide-react";
 import { APP_CONFIG } from "@/config/app";
+import { DEMO_TOUR_STEPS } from "@/config/tour";
 import { useApp } from "@/components/providers/AppProvider";
 import { useTheme } from "@/components/providers/ThemeProvider";
 import { DeskPulseLogo } from "@/components/ui/BrandMarks";
@@ -65,11 +68,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     cloudSyncStatus,
     syncLocalToAccount,
     signOut,
+    demoTourActive,
+    tourStepIndex,
+    tourCardExpanded,
+    startDemoTour,
+    exitDemoTour,
+    handleTourNavClick,
     state,
   } = useApp();
   const { theme, toggleTheme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const activeTourStep = demoTourActive ? DEMO_TOUR_STEPS[tourStepIndex] : null;
+  const businessInitials = (state.brain.businessName.trim().slice(0, 2) || "DP").toUpperCase();
 
   const badgeCount = (id: ModuleId): number | null => {
     if (id === "inbox" && stats.unreadCount > 0) return stats.unreadCount;
@@ -153,23 +165,39 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           const Icon = item.icon;
           const isActive = activeModule === item.id;
           const count = badgeCount(item.id);
+          const isTourTarget = Boolean(demoTourActive && activeTourStep?.id === item.id);
 
           return (
             <button
               key={item.id}
               onClick={() => {
                 setActiveModule(item.id);
+                if (demoTourActive) {
+                  handleTourNavClick(item.id);
+                }
                 if (isMobile) setMobileOpen(false);
               }}
               title={collapsed && !isMobile ? item.label : undefined}
               className={cn(
-                "group relative flex w-full items-center rounded-xl text-left text-[13px] font-medium transition-colors",
+                "group relative flex w-full items-center rounded-xl text-left text-[13px] font-medium transition-all",
                 collapsed && !isMobile ? "justify-center p-2.5" : "justify-between px-3 py-2",
                 isActive
                   ? "text-zinc-900 dark:text-white"
-                  : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
+                  : "text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100",
+                isTourTarget &&
+                  cn(
+                    "z-20 ring-2 ring-emerald-800/80 shadow-[0_0_22px_-3px_rgba(6,78,59,0.5)]",
+                    "dark:ring-purple-400/90 dark:shadow-[0_0_26px_-3px_rgba(168,85,247,0.85)]"
+                  )
               )}
             >
+              {isTourTarget && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-[3px] animate-pulse rounded-[14px] ring-2 ring-emerald-700/45 dark:ring-fuchsia-400/50"
+                />
+              )}
+
               {isActive && (
                 <motion.span
                   layoutId={isMobile ? "mobileActiveNav" : "desktopActiveNav"}
@@ -181,7 +209,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Icon
                   className={cn(
                     "h-4 w-4 shrink-0 transition-colors",
-                    isActive
+                    isTourTarget
+                      ? "text-emerald-800 dark:text-purple-300"
+                      : isActive
                       ? "text-indigo-500 dark:text-indigo-400"
                       : "text-zinc-400 group-hover:text-zinc-700 dark:group-hover:text-zinc-200"
                   )}
@@ -189,7 +219,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {(!collapsed || isMobile) && <span className="truncate">{item.label}</span>}
               </span>
 
-              {count !== null && (!collapsed || isMobile) && (
+              {isTourTarget && !tourCardExpanded && (!collapsed || isMobile) ? (
+                <span className="relative z-10 inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-800 px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-white dark:bg-purple-500">
+                  <MousePointerClick className="h-2.5 w-2.5" />
+                  Tap
+                </span>
+              ) : count !== null && (!collapsed || isMobile) ? (
                 <span
                   className={cn(
                     "relative z-10 flex h-4.5 min-w-[18px] items-center justify-center rounded-full px-1.5 font-mono text-[10px] font-semibold",
@@ -200,7 +235,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   {count}
                 </span>
-              )}
+              ) : null}
               {count !== null && collapsed && !isMobile && (
                 <span
                   className={cn(
@@ -234,13 +269,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="rounded-xl border border-zinc-200/70 bg-zinc-50/80 p-2.5 dark:border-white/[0.06] dark:bg-white/[0.03]">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500/25 to-emerald-500/25 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-200">
-                {authUser
-                  ? (authUser.email?.[0] ?? "U").toUpperCase()
-                  : state.brain.businessName.slice(0, 2).toUpperCase()}
+                {authUser ? (authUser.email?.[0] ?? "U").toUpperCase() : businessInitials}
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
-                  {authUser ? authUser.email : state.brain.businessName}
+                  {authUser ? authUser.email : state.brain.businessName || "My Workspace"}
                 </p>
                 <p className="flex items-center gap-1 truncate text-[10px] text-zinc-500 dark:text-zinc-400">
                   <span
@@ -372,6 +405,28 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="flex items-center gap-2.5">
+            {demoTourActive ? (
+              <div className="inline-flex items-center gap-2 rounded-xl border border-emerald-800/35 bg-emerald-800/10 px-2.5 py-1 text-xs font-semibold text-emerald-900 dark:border-purple-400/45 dark:bg-purple-500/15 dark:text-purple-200">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-700 dark:bg-fuchsia-400" />
+                <span className="hidden sm:inline">Demo Tour Active</span>
+                <button
+                  onClick={() => exitDemoTour(false)}
+                  className="rounded-lg bg-emerald-800 px-2 py-0.5 text-[10.5px] font-semibold text-white hover:bg-emerald-900 dark:bg-purple-600 dark:hover:bg-purple-500"
+                >
+                  Exit Demo
+                </button>
+              </div>
+            ) : (
+              <button
+                onClick={startDemoTour}
+                title="Try an interactive read-only Demo Tour"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-800/30 bg-emerald-800/[0.08] px-2.5 py-1.5 text-xs font-medium text-emerald-900 transition-all hover:bg-emerald-800/15 dark:border-purple-400/35 dark:bg-purple-500/12 dark:text-purple-200 dark:hover:border-purple-400/60 dark:hover:bg-purple-500/20"
+              >
+                <Compass className="h-3.5 w-3.5" />
+                <span className="hidden md:inline">Try Demo Tour</span>
+              </button>
+            )}
+
             <button
               onClick={() => setQuickAIOpen(true)}
               title="Open Voice / Rough-Text Quick AI Bar (Ctrl+J)"
@@ -402,28 +457,62 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
+        {/* Demo Tour Read-Only Banner */}
+        <AnimatePresence>
+          {demoTourActive && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              className="no-print overflow-hidden border-b border-emerald-800/25 bg-emerald-800/[0.08] dark:border-purple-500/30 dark:bg-purple-950/50"
+            >
+              <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 py-2 text-[11.5px] sm:px-6">
+                <span className="inline-flex items-center gap-2 font-medium text-emerald-950 dark:text-purple-100">
+                  <Compass className="h-3.5 w-3.5 text-emerald-800 dark:text-purple-300" />
+                  <span>
+                    <strong>Demo Tour Mode</strong> — Exploring sample Aura Glow Studio data (read-only sandbox, never saved to your account).
+                  </span>
+                </span>
+                {activeTourStep && !tourCardExpanded && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-800/15 px-2.5 py-0.5 font-mono text-[10.5px] font-semibold text-emerald-900 dark:bg-purple-500/25 dark:text-purple-200">
+                    <MousePointerClick className="h-3 w-3" />
+                    {activeTourStep.ctaHint} ({tourStepIndex + 1}/{DEMO_TOUR_STEPS.length})
+                  </span>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Scrollable Page Viewport */}
-        <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 pb-20 sm:px-6 sm:py-6 sm:pb-20">
+        <main
+          className={cn(
+            "mx-auto w-full max-w-[1440px] flex-1 px-4 py-5 sm:px-6 sm:py-6",
+            demoTourActive && tourCardExpanded ? "pb-52 sm:pb-48" : "pb-20 sm:pb-20"
+          )}
+        >
           {children}
         </main>
       </div>
 
-      {/* Subtle Floating Quick AI Action Trigger (Bottom Right) */}
-      <button
-        onClick={() => setQuickAIOpen(true)}
-        className="no-print group fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-indigo-500/40 bg-zinc-900/90 px-3.5 py-2 text-xs font-medium text-white shadow-[0_8px_30px_-6px_rgba(99,102,241,0.65)] backdrop-blur-xl transition-all hover:scale-[1.03] hover:bg-indigo-600 dark:bg-indigo-600/90 dark:hover:bg-indigo-500"
-        title="Open Quick AI Voice / Text Action Bar (Ctrl+J)"
-      >
-        <span className="relative flex h-2 w-2">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
-          <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" />
-        </span>
-        <Mic className="h-3.5 w-3.5" />
-        <span>Quick AI</span>
-        <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[9.5px] text-white/90">
-          Ctrl+J
-        </kbd>
-      </button>
+      {/* Subtle Floating Quick AI Action Trigger (hidden while tour flashcard is expanded) */}
+      {!(demoTourActive && tourCardExpanded) && (
+        <button
+          onClick={() => setQuickAIOpen(true)}
+          className="no-print group fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-indigo-500/40 bg-zinc-900/90 px-3.5 py-2 text-xs font-medium text-white shadow-[0_8px_30px_-6px_rgba(99,102,241,0.65)] backdrop-blur-xl transition-all hover:scale-[1.03] hover:bg-indigo-600 dark:bg-indigo-600/90 dark:hover:bg-indigo-500"
+          title="Open Quick AI Voice / Text Action Bar (Ctrl+J)"
+        >
+          <span className="relative flex h-2 w-2">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-300 opacity-75" />
+            <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-300" />
+          </span>
+          <Mic className="h-3.5 w-3.5" />
+          <span>Quick AI</span>
+          <kbd className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[9.5px] text-white/90">
+            Ctrl+J
+          </kbd>
+        </button>
+      )}
     </div>
   );
 }

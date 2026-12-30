@@ -26,7 +26,8 @@ import type {
   QuickActionAIResult,
   StudioHistoryItem,
 } from "@/types";
-import { createInitialState } from "@/data/seed";
+import { createEmptyState, createInitialState } from "@/data/seed";
+import { DEMO_TOUR_STEPS } from "@/config/tour";
 import { loadAppState, resetAppState, saveAppState } from "@/lib/storage";
 import { createId, getInitials, todayISO } from "@/lib/utils";
 import { APP_CONFIG } from "@/config/app";
@@ -92,6 +93,15 @@ interface AppContextValue {
   signOut: () => Promise<void>;
   syncLocalToAccount: () => Promise<void>;
   hydrateFromCloud: () => Promise<void>;
+  // Interactive Demo Tour Mode (read-only sandbox)
+  demoTourActive: boolean;
+  tourStepIndex: number;
+  tourCardExpanded: boolean;
+  startDemoTour: () => void;
+  exitDemoTour: (completed?: boolean) => void;
+  handleTourNavClick: (moduleId: ModuleId) => void;
+  nextTourStep: () => void;
+  prevTourStep: () => void;
   toasts: ToastItem[];
   pushToast: (toast: Omit<ToastItem, "id">) => void;
   dismissToast: (id: string) => void;
@@ -201,6 +211,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  // Interactive Demo Tour state (in-memory read-only sandbox)
+  const [demoTourActive, setDemoTourActive] = useState(false);
+  const [tourStepIndex, setTourStepIndex] = useState(0);
+  const [tourCardExpanded, setTourCardExpanded] = useState(false);
+  const demoTourRef = useRef(false);
+  demoTourRef.current = demoTourActive;
+  const realBackupRef = useRef<{
+    state: AppState;
+    selectedEnquiryId: string | null;
+    activeModule: ModuleId;
+  } | null>(null);
+
   useEffect(() => {
     const loaded = loadAppState();
     setState(loaded);
@@ -222,9 +244,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || demoTourActive) return;
     saveAppState(state);
-  }, [state, hydrated]);
+  }, [state, hydrated, demoTourActive]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -285,16 +307,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             });
           }
         } else {
-          // Fresh account — keep local data visible so user can click Sync local data to account
+          // Brand-new cloud account — start with a completely clean empty workspace!
+          // Never auto-sync demo data to Supabase.
+          const empty = createEmptyState();
           setHasCloudWorkspace(false);
-          recordSnapshots(stateRef.current);
-          cloudReadyRef.current = false;
-          setCloudSyncStatus("local");
+          setState(empty);
+          setSelectedEnquiryId(null);
+          recordSnapshots(empty);
+          // Ready to sync only when the user actually edits/creates real data
+          cloudReadyRef.current = true;
+          setCloudSyncStatus("synced");
           if (notify) {
             pushToast({
-              title: "Signed in to new cloud account",
-              description: "Click 'Sync local data to account' to upload your workspace.",
-              tone: "default",
+              title: "Welcome! Your clean workspace is ready",
+              description: "Start in Business Brain or click 'Try Demo Tour' anytime.",
+              tone: "success",
             });
           }
         }
@@ -358,8 +385,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [hydrated, supabaseConfigured, runCloudHydration]);
 
   // Debounced Supabase persistence whenever mutations happen while signed in
+  // Strictly disabled during Demo Tour Mode so demo data never touches Supabase.
   useEffect(() => {
-    if (!hydrated || !authUser || !cloudReadyRef.current || hydratingCloudRef.current) {
+    if (
+      !hydrated ||
+      !authUser ||
+      !cloudReadyRef.current ||
+      hydratingCloudRef.current ||
+      demoTourActive
+    ) {
       return;
     }
     const supabase = getSupabaseBrowserClient();
@@ -412,7 +446,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }, 900);
 
     return () => window.clearTimeout(timer);
-  }, [state, hydrated, authUser]);
+  }, [state, hydrated, authUser, demoTourActive]);
 
   const continueAsGuest = useCallback(() => {
     setIsGuestMode(true);
@@ -443,6 +477,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [pushToast]);
 
   const syncLocalToAccount = useCallback(async () => {
+    if (demoTourRef.current) {
+      pushToast({
+        title: "Exit Demo Tour first",
+        description: "Demo sandbox data is never synced to your Supabase account.",
+        tone: "warning",
+      });
+      return;
+    }
     if (!authUser) {
       setAuthModalOpen(true);
       return;
@@ -477,6 +519,88 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!authUser) return;
     await runCloudHydration(authUser, true);
   }, [authUser, runCloudHydration]);
+
+  // Interactive Demo Tour controls (strictly read-only in-memory sandbox)
+  const startDemoTour = useCallback(() => {
+    if (!demoTourRef.current) {
+      realBackupRef.current = {
+        state: structuredClone(stateRef.current),
+        selectedEnquiryId,
+        activeModule,
+      };
+    }
+    const demoState = createInitialState();
+    setState(demoState);
+    setSelectedEnquiryId(demoState.enquiries[0]?.id ?? null);
+    setDemoTourActive(true);
+    setTourStepIndex(0);
+    setTourCardExpanded(false); // Spotlight Step 1 first and invite the user to click it!
+    setCommandOpen(false);
+    setQuickAIOpen(false);
+    pushToast({
+      title: "Demo Tour started!",
+      description: "Read-only sandbox — click the glowing Business Brain tab to begin.",
+      tone: "default",
+    });
+  }, [activeModule, pushToast, selectedEnquiryId]);
+
+  const exitDemoTour = useCallback(
+    (completed = false) => {
+      if (realBackupRef.current) {
+        const backup = realBackupRef.current;
+        hydratingCloudRef.current = true;
+        setState(backup.state);
+        setSelectedEnquiryId(backup.selectedEnquiryId);
+        setActiveModule(completed ? "brain" : backup.activeModule);
+        realBackupRef.current = null;
+        window.setTimeout(() => {
+          hydratingCloudRef.current = false;
+        }, 50);
+      }
+      setDemoTourActive(false);
+      setTourStepIndex(0);
+      setTourCardExpanded(false);
+      pushToast({
+        title: completed ? "You're ready to build!" : "Exited Demo Tour",
+        description: completed
+          ? "Back in your clean workspace — add your own business details anytime."
+          : "Your real workspace has been restored untouched.",
+        tone: "success",
+      });
+    },
+    [pushToast]
+  );
+
+  const handleTourNavClick = useCallback(
+    (moduleId: ModuleId) => {
+      if (!demoTourRef.current) return;
+      const idx = DEMO_TOUR_STEPS.findIndex((s) => s.id === moduleId);
+      if (idx !== -1) {
+        setTourStepIndex(idx);
+        setTourCardExpanded(true);
+      }
+    },
+    []
+  );
+
+  const nextTourStep = useCallback(() => {
+    if (tourStepIndex >= DEMO_TOUR_STEPS.length - 1) {
+      exitDemoTour(true);
+      return;
+    }
+    const nextIdx = tourStepIndex + 1;
+    setTourStepIndex(nextIdx);
+    setActiveModule(DEMO_TOUR_STEPS[nextIdx].id);
+    setTourCardExpanded(true);
+  }, [exitDemoTour, tourStepIndex]);
+
+  const prevTourStep = useCallback(() => {
+    if (tourStepIndex <= 0) return;
+    const prevIdx = tourStepIndex - 1;
+    setTourStepIndex(prevIdx);
+    setActiveModule(DEMO_TOUR_STEPS[prevIdx].id);
+    setTourCardExpanded(true);
+  }, [tourStepIndex]);
 
   const refreshAIStatus = useCallback(async (): Promise<AIStatusInfo> => {
     try {
@@ -1278,6 +1402,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         signOut,
         syncLocalToAccount,
         hydrateFromCloud,
+        demoTourActive,
+        tourStepIndex,
+        tourCardExpanded,
+        startDemoTour,
+        exitDemoTour,
+        handleTourNavClick,
+        nextTourStep,
+        prevTourStep,
         toasts,
         pushToast,
         dismissToast,

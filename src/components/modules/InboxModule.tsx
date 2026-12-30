@@ -55,6 +55,8 @@ export function InboxModule() {
     processingEnquiryId,
     aiStatus,
     openInvoiceForEnquiry,
+    startDemoTour,
+    demoTourActive,
     pushToast,
   } = useApp();
 
@@ -343,7 +345,26 @@ export function InboxModule() {
           <div className="flex-1 divide-y divide-zinc-200/60 overflow-y-auto dark:divide-white/[0.05]">
             {filtered.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center p-6 text-center">
-                <p className="text-xs font-medium text-zinc-500">No enquiries match this filter.</p>
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                  {state.enquiries.length === 0
+                    ? "Your inbox is empty"
+                    : "No enquiries match this filter."}
+                </p>
+                {state.enquiries.length === 0 && (
+                  <>
+                    <p className="mt-1 text-[11px] text-zinc-400">
+                      Click Trigger New Enquiry above or try the Demo Tour.
+                    </p>
+                    {!demoTourActive && (
+                      <button
+                        onClick={startDemoTour}
+                        className="mt-3 rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-900 dark:bg-purple-600 dark:hover:bg-purple-500"
+                      >
+                        Try Demo Tour
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             ) : (
               filtered.map((enq) => {
@@ -422,14 +443,27 @@ export function InboxModule() {
         {/* Right Pane: Active Thread + AI Inspector (8 cols) */}
         <div className="flex flex-col gap-4 lg:col-span-8">
           {!active ? (
-            <div className="bento-card flex h-[540px] items-center justify-center p-8 text-center">
-              <div>
-                <Sparkles className="mx-auto h-8 w-8 text-indigo-500/60" />
-                <p className="mt-3 text-sm font-medium text-zinc-700 dark:text-zinc-300">
-                  Select an enquiry or trigger a new one
-                </p>
+              <div className="bento-card flex h-[540px] items-center justify-center p-8 text-center">
+                <div>
+                  <Sparkles className="mx-auto h-8 w-8 text-indigo-500/60" />
+                  <p className="mt-3 text-sm font-medium text-zinc-700 dark:text-zinc-300">
+                    {state.enquiries.length === 0
+                      ? "No enquiries in this workspace yet"
+                      : "Select an enquiry or trigger a new one"}
+                  </p>
+                  <p className="mt-1 text-xs text-zinc-400">
+                    Try triggering a simulated WhatsApp/Email enquiry or launch the Demo Tour.
+                  </p>
+                  {state.enquiries.length === 0 && !demoTourActive && (
+                    <button
+                      onClick={startDemoTour}
+                      className="mt-4 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-medium text-white hover:bg-emerald-900 dark:bg-purple-600 dark:hover:bg-purple-500"
+                    >
+                      Try Demo Tour
+                    </button>
+                  )}
+                </div>
               </div>
-            </div>
           ) : (
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-12">
               {/* Conversation Pane (7 cols inside 8) */}

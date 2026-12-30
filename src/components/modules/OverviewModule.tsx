@@ -87,6 +87,8 @@ export function OverviewModule() {
     setActiveModule,
     setSelectedEnquiryId,
     setQuickAIOpen,
+    startDemoTour,
+    demoTourActive,
     triggerSimulatedEnquiry,
     aiStatus,
     aiStage,
@@ -203,15 +205,21 @@ export function OverviewModule() {
             {greeting}, {firstName}
           </h1>
           <p className="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
-            {state.brain.businessName} has{" "}
-            <span className="font-medium text-zinc-900 dark:text-zinc-100">
-              {stats.hotLeads} hot leads
-            </span>{" "}
-            and{" "}
-            <span className="font-medium text-zinc-900 dark:text-zinc-100">
-              {stats.coldFollowUpCount} cold enquiries
-            </span>{" "}
-            ready for action.
+            {state.brain.businessName ? (
+              <>
+                {state.brain.businessName} has{" "}
+                <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                  {stats.hotLeads} hot leads
+                </span>{" "}
+                and{" "}
+                <span className="font-medium text-zinc-900 dark:text-zinc-100">
+                  {stats.coldFollowUpCount} cold enquiries
+                </span>{" "}
+                ready for action.
+              </>
+            ) : (
+              "Your clean workspace is ready — set up your Business Brain or launch the Demo Tour."
+            )}
           </p>
         </div>
 
@@ -481,26 +489,46 @@ export function OverviewModule() {
           </div>
 
           <div className="mt-4 flex-1 space-y-2.5 overflow-y-auto pr-0.5">
-            {state.enquiries.slice(0, 4).map((enq) => (
-              <button
-                key={enq.id}
-                onClick={() => {
-                  setSelectedEnquiryId(enq.id);
-                  setActiveModule("inbox");
-                }}
-                className="group w-full rounded-xl border border-zinc-200/70 bg-zinc-50/70 p-3 text-left transition-all hover:border-indigo-500/35 hover:bg-indigo-500/[0.04] dark:border-white/[0.06] dark:bg-white/[0.025] dark:hover:border-indigo-500/35 dark:hover:bg-white/[0.045]"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <ChannelBadge channel={enq.channel} subtle />
-                  <span className="font-mono text-[10px] text-zinc-400">
-                    {formatRelativeTime(enq.lastActivityAt)}
-                  </span>
-                </div>
-                <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
-                  {enq.ownerAlert}
+            {state.enquiries.length === 0 ? (
+              <div className="flex h-full min-h-[180px] flex-col items-center justify-center rounded-xl border border-dashed border-zinc-200/80 p-5 text-center dark:border-white/[0.08]">
+                <Bell className="h-6 w-6 text-zinc-300 dark:text-zinc-600" />
+                <p className="mt-2 text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                  No alerts yet
                 </p>
-              </button>
-            ))}
+                <p className="mt-0.5 text-[11px] text-zinc-400">
+                  Trigger an enquiry or explore sample alerts in Demo Tour.
+                </p>
+                {!demoTourActive && (
+                  <button
+                    onClick={startDemoTour}
+                    className="mt-3 rounded-lg bg-emerald-800 px-3 py-1.5 text-[11px] font-medium text-white hover:bg-emerald-900 dark:bg-purple-600 dark:hover:bg-purple-500"
+                  >
+                    Try Demo Tour
+                  </button>
+                )}
+              </div>
+            ) : (
+              state.enquiries.slice(0, 4).map((enq) => (
+                <button
+                  key={enq.id}
+                  onClick={() => {
+                    setSelectedEnquiryId(enq.id);
+                    setActiveModule("inbox");
+                  }}
+                  className="group w-full rounded-xl border border-zinc-200/70 bg-zinc-50/70 p-3 text-left transition-all hover:border-indigo-500/35 hover:bg-indigo-500/[0.04] dark:border-white/[0.06] dark:bg-white/[0.025] dark:hover:border-indigo-500/35 dark:hover:bg-white/[0.045]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <ChannelBadge channel={enq.channel} subtle />
+                    <span className="font-mono text-[10px] text-zinc-400">
+                      {formatRelativeTime(enq.lastActivityAt)}
+                    </span>
+                  </div>
+                  <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-zinc-700 dark:text-zinc-200">
+                    {enq.ownerAlert}
+                  </p>
+                </button>
+              ))
+            )}
           </div>
         </motion.div>
 
@@ -586,31 +614,42 @@ export function OverviewModule() {
           </div>
 
           <div className="mt-4 space-y-2.5">
-            {upcomingBookings.map((b) => (
-              <div
-                key={b.id}
-                onClick={() => {
-                  setSelectedEnquiryId(b.id);
-                  setActiveModule("inbox");
-                }}
-                className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-zinc-200/70 bg-zinc-50/70 px-3.5 py-2.5 transition-colors hover:border-indigo-500/35 dark:border-white/[0.06] dark:bg-white/[0.025] dark:hover:bg-white/[0.045]"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
-                      {b.customerName}
-                    </p>
-                    <TemperatureBadge temp={b.temperature} />
-                  </div>
-                  <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
-                    {b.extracted.service} · {b.extracted.preferredTime}
-                  </p>
-                </div>
-                <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
-                  {formatCurrency(b.extracted.estimatedValue, state.brain.currency)}
-                </span>
+            {upcomingBookings.length === 0 ? (
+              <div className="rounded-xl border border-dashed border-zinc-200/80 px-4 py-7 text-center dark:border-white/[0.08]">
+                <p className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                  No bookings extracted yet
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-400">
+                  Confirmed enquiries &amp; hot leads will appear here automatically.
+                </p>
               </div>
-            ))}
+            ) : (
+              upcomingBookings.map((b) => (
+                <div
+                  key={b.id}
+                  onClick={() => {
+                    setSelectedEnquiryId(b.id);
+                    setActiveModule("inbox");
+                  }}
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-zinc-200/70 bg-zinc-50/70 px-3.5 py-2.5 transition-colors hover:border-indigo-500/35 dark:border-white/[0.06] dark:bg-white/[0.025] dark:hover:bg-white/[0.045]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <p className="truncate text-xs font-semibold text-zinc-900 dark:text-white">
+                        {b.customerName}
+                      </p>
+                      <TemperatureBadge temp={b.temperature} />
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-zinc-500 dark:text-zinc-400">
+                      {b.extracted.service} · {b.extracted.preferredTime}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-zinc-900 dark:text-zinc-100">
+                    {formatCurrency(b.extracted.estimatedValue, state.brain.currency)}
+                  </span>
+                </div>
+              ))
+            )}
           </div>
         </motion.div>
 
