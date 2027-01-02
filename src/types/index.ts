@@ -35,7 +35,7 @@ export interface Message {
   sender: "customer" | "ai" | "owner";
   text: string;
   timestamp: string; // ISO string
-  status?: "sent" | "delivered" | "read" | "draft";
+  status?: "sent" | "delivered" | "read" | "draft" | "failed";
   source?: "gemini" | "demo";
 }
 
